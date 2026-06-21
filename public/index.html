@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>License Admin Panel - Business Dashboard Pro</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app"></div>
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    const API = window.location.origin + '/api';
+    let token = localStorage.getItem('admin_token');
+    let currentPage = 'dashboard';
+
+    function toast(msg, type) {
+      const t = document.createElement('div');
+      t.className = 'toast toast-' + type;
+      t.textContent = msg;
+      document.getElementById('toastContainer').appendChild(t);
+      setTimeout(() => { t.style.animation = 'slideOut 0.3s ease forwards'; setTimeout(() => t.remove(), 300); }, 3000);
+    }
+
+    async function api(path, opts = {}) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      const res = await fetch(API + path, { ...opts, headers });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Request failed');
+      return data;
+    }
+
+    // ============ RENDERERS ============
+
+    function renderLogin() {
+      document.getElementById('app').innerHTML = `
+        <div class="login-page">
+          <div class="login-card">
+            <div class="logo">B</div>
+            <h2>License Admin</h2>
+            <p class="sub">Business Dashboard Pro - License Management</p>
+            <div class="form-group">
+              <label class="form-label">Email</label>
+              <input type="email" class="form-input" id="loginEmail" value="admin@ebrahim.com" placeholder="Admin email">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Password</label>
+              <input type="password" class="form-input" id="loginPass" value="admin123" placeholder="Password">
+            </div>
+            <div id="loginError" style="color:var(--danger);font-size:12px;margin-bottom:12px;display:none;"></div>
+            <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="handleLogin()">Sign In</button>
+          </div>
+        </div>`;
+    }
+
+    async function handleLogin() {
+      const email = document.getElementById('loginEmail').value;
+      const pass = document.getElementById('loginPass').value;
+      const errEl = document.getElementById('loginError');
+      try {
+        const data = await api('/admin/login', { method: 'POST', body: JSON.stringify({ email, password: pass }) });
+        token = data.token;
+        localStorage.setItem('admin_token', token);
+        renderApp();
+        toast('Logged in successfully', 'success');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.style.display = 'block';
+      }
+    }
+
+    function renderApp() {
+      document.getElementById('app').innerHTML = `
+        <div class="layout">
+          <aside class="sidebar">
+            <div class="sidebar-header">
+              <div class="logo">B</div>
+              <div><h4>License Admin</h4><small>Management Panel</small></div>
+            </div>
+            <nav class="sidebar-nav">
+              <a class="nav-item ${currentPage==='dashboard'?'active':''}" onclick="navTo('dashboard')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                Dashboard
+              </a>
+              <a class="nav-item ${currentPage==='generate'?'active':''}" onclick="navTo('generate')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Generate Key
+              </a>
+              <a class="nav-item ${currentPage==='licenses'?'active':''}" onclick="navTo('licenses')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                All Licenses
+              </a>
+              <a class="nav-item ${currentPage==='logs'?'active':''}" onclick="navTo('logs')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Verify Logs
+              </a>
+            </nav>
+            <div class="sidebar-footer">
+              <button onclick="logout()">Sign Out</button>
+            </div>
+          </aside>
+          <main class="main" id="mainContent"></main>
+        </div>`;
+      loadPage();
+    }
+
+    function navTo(page) { currentPage = page; renderApp(); }
+    function logout() { token = null; localStorage.removeItem('admin_token'); renderLogin(); }
+
+    async function loadPage() {
+      const main = document.getElementById('mainContent');
+      switch (currentPage) {
+        case 'dashboard': return loadDashboard(main);
+        case 'generate': return loadGenerate(main);
+        case 'licenses': return loadLicenses(main);
+        case 'logs': return loadLogs(main);
+      }
+    }
+
+    // ============ DASHBOARD ============
+    async function loadDashboard(main) {
+      try {
+        const { stats } = await api('/admin/stats');
+        main.innerHTML = `
+          <div class="page-header"><h1>Dashboard</h1></div>
+          <div class="stat-grid">
+            <div class="card stat-card blue"><div class="value">${stats.total}</div><div class="label">Total Keys</div></div>
+            <div class="card stat-card green"><div class="value">${stats.active}</div><div class="label">Active</div></div>
+            <div class="card stat-card red"><div class="value">${stats.blocked}</div><div class="label">Blocked</div></div>
+            <div class="card stat-card yellow"><div class="value">${stats.expired}</div><div class="label">Expired</div></div>
+            <div class="card stat-card purple"><div class="value">${stats.activated}</div><div class="label">Activated</div></div>
+          </div>
+          <div class="table-container">
+            <div class="table-header"><h3>Recent Licenses</h3></div>
+            <table>
+              <thead><tr><th>Key</th><th>Client</th><th>Plan</th><th>Status</th><th>Created</th></tr></thead>
+              <tbody>${stats.recent.map(l => `
+                <tr>
+                  <td style="font-family:monospace;font-weight:700;color:var(--accent);">${l.key}</td>
+                  <td>${l.client_name || '-'}</td>
+                  <td>${l.plan}</td>
+                  <td><span class="badge badge-${l.status}">${l.status}</span></td>
+                  <td>${new Date(l.created_at).toLocaleDateString()}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      } catch (err) {
+        main.innerHTML = `<div class="empty-state"><h3>Error loading dashboard</h3><p>${err.message}</p></div>`;
+      }
+    }
+
+    // ============ GENERATE ============
+    function loadGenerate(main) {
+      main.innerHTML = `
+        <div class="page-header"><h1>Generate License Key</h1></div>
+        <div class="card" style="max-width:600px;">
+          <div class="form-group">
+            <label class="form-label">Client Name</label>
+            <input type="text" class="form-input" id="gClient" placeholder="Shop / Business name">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Client Phone</label>
+              <input type="text" class="form-input" id="gPhone" placeholder="Phone number">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Plan</label>
+              <select class="form-select" id="gPlan">
+                <option value="lifetime">Lifetime</option>
+                <option value="1year">1 Year</option>
+                <option value="6months">6 Months</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Notes</label>
+            <input type="text" class="form-input" id="gNotes" placeholder="Optional notes">
+          </div>
+          <button class="btn btn-primary" onclick="generateKey()" id="genBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Generate Key
+          </button>
+          <div id="generatedKey" style="display:none;margin-top:20px;">
+            <label class="form-label">Generated Key</label>
+            <div class="key-display" id="keyValue"></div>
+            <p style="text-align:center;font-size:12px;color:var(--text2);">Copy this key and share with the client</p>
+          </div>
+        </div>`;
+    }
+
+    async function generateKey() {
+      const btn = document.getElementById('genBtn');
+      btn.disabled = true;
+      try {
+        const data = await api('/admin/generate', {
+          method: 'POST',
+          body: JSON.stringify({
+            client_name: document.getElementById('gClient').value,
+            client_phone: document.getElementById('gPhone').value,
+            plan: document.getElementById('gPlan').value,
+            notes: document.getElementById('gNotes').value
+          })
+        });
+        document.getElementById('keyValue').textContent = data.license.key;
+        document.getElementById('generatedKey').style.display = 'block';
+        toast('Key generated: ' + data.license.key, 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      btn.disabled = false;
+    }
+
+    // ============ LICENSES ============
+    let licensePage = 1;
+    let licenseSearch = '';
+    let licenseFilter = 'all';
+
+    async function loadLicenses(main) {
+      try {
+        const params = new URLSearchParams({ page: licensePage, limit: 20 });
+        if (licenseSearch) params.set('search', licenseSearch);
+        if (licenseFilter !== 'all') params.set('status', licenseFilter);
+        const data = await api('/admin/licenses?' + params);
+
+        main.innerHTML = `
+          <div class="page-header"><h1>All Licenses</h1></div>
+          <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+            <input type="text" class="form-input" style="max-width:300px;" id="licenseSearch" placeholder="Search by key or client..." value="${licenseSearch}" oninput="licenseSearch=this.value;licensePage=1;loadLicenses(document.getElementById('mainContent'))">
+            <select class="form-select" style="max-width:160px;" id="licenseFilter" onchange="licenseFilter=this.value;licensePage=1;loadLicenses(document.getElementById('mainContent'))">
+              <option value="all" ${licenseFilter==='all'?'selected':''}>All Status</option>
+              <option value="active" ${licenseFilter==='active'?'selected':''}>Active</option>
+              <option value="blocked" ${licenseFilter==='blocked'?'selected':''}>Blocked</option>
+              <option value="expired" ${licenseFilter==='expired'?'selected':''}>Expired</option>
+            </select>
+          </div>
+          <div class="table-container">
+            <table>
+              <thead><tr><th>Key</th><th>Client</th><th>Phone</th><th>Plan</th><th>Status</th><th>HWID</th><th>Activated</th><th>Actions</th></tr></thead>
+              <tbody>${data.licenses.length ? data.licenses.map(l => `
+                <tr>
+                  <td style="font-family:monospace;font-weight:700;color:var(--accent);">${l.key}</td>
+                  <td>${l.client_name || '-'}</td>
+                  <td>${l.client_phone || '-'}</td>
+                  <td>${l.plan}</td>
+                  <td><span class="badge badge-${l.status}">${l.status}</span></td>
+                  <td style="font-size:11px;max-width:100px;overflow:hidden;text-overflow:ellipsis;">${l.hwid ? l.hwid.substring(0,16)+'...' : '-'}</td>
+                  <td>${l.activated_at ? new Date(l.activated_at).toLocaleDateString() : '-'}</td>
+                  <td>
+                    <button class="btn btn-secondary btn-sm" onclick="viewLicense('${l.key}')">View</button>
+                    ${l.status === 'active' ? `<button class="btn btn-danger btn-sm" onclick="blockLicense('${l.key}')">Block</button>` : ''}
+                    ${l.status === 'blocked' ? `<button class="btn btn-success btn-sm" onclick="unblockLicense('${l.key}')">Unblock</button>` : ''}
+                    <button class="btn btn-secondary btn-sm" onclick="transferLicense('${l.key}')" title="Reset HWID for new device">Transfer</button>
+                  </td>
+                </tr>`).join('') : '<tr><td colspan="8" class="empty-state">No licenses found</td></tr>'}
+              </tbody>
+            </table>
+            <div class="table-footer">
+              <span>Showing ${data.licenses.length} of ${data.total} licenses</span>
+              <div style="display:flex;gap:4px;">
+                ${licensePage > 1 ? `<button class="btn btn-secondary btn-sm" onclick="licensePage--;loadLicenses(document.getElementById('mainContent'))">Prev</button>` : ''}
+                <span style="padding:6px 12px;font-size:12px;">Page ${data.page} of ${data.pages}</span>
+                ${data.page < data.pages ? `<button class="btn btn-secondary btn-sm" onclick="licensePage++;loadLicenses(document.getElementById('mainContent'))">Next</button>` : ''}
+              </div>
+            </div>
+          </div>`;
+      } catch (err) {
+        main.innerHTML = `<div class="empty-state"><h3>Error</h3><p>${err.message}</p></div>`;
+      }
+    }
+
+    async function viewLicense(key) {
+      try {
+        const data = await api('/admin/license/' + key);
+        const l = data.license;
+        const logs = data.logs;
+        const main = document.getElementById('mainContent');
+        main.innerHTML = `
+          <div class="page-header">
+            <h1>License Detail</h1>
+            <button class="btn btn-secondary" onclick="navTo('licenses')">Back to List</button>
+          </div>
+          <div class="card" style="max-width:700px;">
+            <div class="key-display">${l.key}</div>
+            <div class="stat-grid" style="grid-template-columns:1fr 1fr 1fr;margin-top:16px;">
+              <div><span class="form-label">Status</span><br><span class="badge badge-${l.status}" style="font-size:12px;">${l.status}</span></div>
+              <div><span class="form-label">Plan</span><br><strong>${l.plan}</strong></div>
+              <div><span class="form-label">Expires</span><br><strong>${l.expires_at ? new Date(l.expires_at).toLocaleDateString() : 'Never'}</strong></div>
+            </div>
+            <div class="form-row" style="margin-top:16px;">
+              <div><span class="form-label">Client</span><br>${l.client_name || '-'}</div>
+              <div><span class="form-label">Phone</span><br>${l.client_phone || '-'}</div>
+            </div>
+            <div class="form-row" style="margin-top:12px;">
+              <div><span class="form-label">HWID</span><br><code style="font-size:11px;word-break:break-all;">${l.hwid || 'Not activated yet'}</code></div>
+              <div><span class="form-label">Activated</span><br>${l.activated_at ? new Date(l.activated_at).toLocaleString() : '-'}</div>
+            </div>
+            ${l.notes ? `<div style="margin-top:12px;"><span class="form-label">Notes</span><br>${l.notes}</div>` : ''}
+            <div style="margin-top:16px;display:flex;gap:8px;">
+              ${l.status === 'active' ? `<button class="btn btn-danger" onclick="blockLicense('${l.key}');viewLicense('${l.key}')">Block</button>` : ''}
+              ${l.status === 'blocked' ? `<button class="btn btn-success" onclick="unblockLicense('${l.key}');viewLicense('${l.key}')">Unblock</button>` : ''}
+              <button class="btn btn-secondary" onclick="transferLicense('${l.key}');viewLicense('${l.key}')">Transfer Device</button>
+            </div>
+          </div>
+          <div class="card" style="max-width:700px;margin-top:16px;">
+            <h3 style="margin-bottom:12px;">Verify Logs</h3>
+            ${logs.length ? logs.map(log => `
+              <div class="log-entry">
+                <span class="log-${log.event}">${log.event.toUpperCase()}</span>
+                <span style="font-family:monospace;font-size:11px;">${log.hwid ? log.hwid.substring(0,20)+'...' : ''}</span>
+                <span>${log.ip || ''}</span>
+                <span style="color:var(--muted);">${new Date(log.timestamp).toLocaleString()}</span>
+              </div>`).join('') : '<div class="empty-state">No logs yet</div>'}
+          </div>`;
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+
+    async function blockLicense(key) {
+      if (!confirm('Block this license? Client will not be able to use the app.')) return;
+      try {
+        await api('/admin/block', { method: 'POST', body: JSON.stringify({ key }) });
+        toast('License blocked', 'success');
+        loadLicenses(document.getElementById('mainContent'));
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    async function unblockLicense(key) {
+      try {
+        await api('/admin/unblock', { method: 'POST', body: JSON.stringify({ key }) });
+        toast('License unblocked', 'success');
+        loadLicenses(document.getElementById('mainContent'));
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    async function transferLicense(key) {
+      if (!confirm('Reset HWID? Client will need to reactivate on their device.')) return;
+      try {
+        await api('/admin/transfer', { method: 'POST', body: JSON.stringify({ key }) });
+        toast('HWID reset. Client can activate on new device.', 'success');
+        loadLicenses(document.getElementById('mainContent'));
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    // ============ LOGS ============
+    async function loadLogs(main) {
+      try {
+        const data = await api('/admin/verify-logs?limit=100');
+        main.innerHTML = `
+          <div class="page-header"><h1>Verify Logs</h1></div>
+          <div class="table-container">
+            <table>
+              <thead><tr><th>Event</th><th>Key</th><th>HWID</th><th>IP</th><th>Time</th></tr></thead>
+              <tbody>${data.logs.length ? data.logs.map(l => `
+                <tr>
+                  <td><span class="badge badge-${l.event==='activate'||l.event==='verify'?'active':l.event==='fail'?'blocked':'expired'}">${l.event}</span></td>
+                  <td style="font-family:monospace;font-size:12px;">${l.key}</td>
+                  <td style="font-size:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis;">${l.hwid || '-'}</td>
+                  <td style="font-size:12px;">${l.ip || '-'}</td>
+                  <td style="font-size:12px;">${new Date(l.timestamp).toLocaleString()}</td>
+                </tr>`).join('') : '<tr><td colspan="5" class="empty-state">No logs yet</td></tr>'}
+              </tbody>
+            </table>
+          </div>`;
+      } catch (err) {
+        main.innerHTML = `<div class="empty-state"><h3>Error</h3><p>${err.message}</p></div>`;
+      }
+    }
+
+    // ============ INIT ============
+    if (token) {
+      api('/admin/stats').then(() => renderApp()).catch(() => { token = null; localStorage.removeItem('admin_token'); renderLogin(); });
+    } else {
+      renderLogin();
+    }
+  </script>
+</body>
+</html>
